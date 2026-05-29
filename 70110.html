@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>互動式狼人殺判定器</title>
+    <style>
+        body { font-family: "Microsoft JhengHei", sans-serif; max-width: 800px; margin: 20px auto; padding: 20px; background-color: #f4f4f9; }
+        .setup-section { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .game-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 15px; margin-top: 20px; }
+        .player-card { 
+            background: #fff; border: 2px solid #ddd; border-radius: 10px; padding: 10px; text-align: center; 
+            cursor: pointer; transition: all 0.3s; position: relative;
+        }
+        .player-card:hover { transform: translateY(-5px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        .player-card.eliminated { background: #e0e0e0; border-color: #999; opacity: 0.6; }
+        .player-card.eliminated::after { content: "淘汰"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: red; font-weight: bold; font-size: 1.2em; border: 2px solid red; padding: 2px 5px; border-radius: 5px; }
+        
+        .role-icon { font-size: 40px; display: block; margin-bottom: 5px; }
+        .role-name { font-size: 14px; color: #555; }
+        .player-num { font-weight: bold; color: #007bff; }
+
+        .control-panel { margin-top: 30px; text-align: center; }
+        button { padding: 10px 25px; font-size: 16px; cursor: pointer; border: none; border-radius: 5px; transition: 0.2s; }
+        .btn-start { background-color: #28a745; color: white; }
+        .btn-result { background-color: #007bff; color: white; margin-left: 10px; }
+        
+        #status-msg { margin-top: 20px; font-size: 1.5em; font-weight: bold; text-align: center; min-height: 40px; }
+        .text-werewolf { color: #d9534f; }
+        .text-townsfolk { color: #5cb85c; }
+    </style>
+</head>
+<body>
+
+    <h2>狼人殺互動判定器</h2>
+
+    <div class="setup-section">
+        <label>1. 輸入玩家人數 (N):</label><br>
+        <input type="number" id="playerCount" value="6" min="6" max="18"><br><br>
+        <label>2. 輸入每位玩家身分 (用空格隔開，-1:狼人, 0:平民, 1:神職):</label><br>
+        <input type="text" id="roleInput" value="0 1 0 1 -1 -1" style="width: 80%;"><br><br>
+        <button class="btn-start" onclick="initGame()">生成角色卡片</button>
+    </div>
+
+    <div id="gameArea" style="display:none;">
+        <p>點擊角色卡片以模擬「淘汰玩家」，點擊「結算遊戲」查看結果。</p>
+        <div class="game-board" id="board"></div>
+        
+        <div class="control-panel">
+            <button class="btn-result" onclick="calculateResult()">結算遊戲 (輸入 0)</button>
+            <button style="background:#6c757d; color:white;" onclick="location.reload()">重新設定</button>
+        </div>
+        <div id="status-msg"></div>
+    </div>
+
+    <script>
+        let players = [];
+        let gameActive = false;
+
+        function initGame() {
+            const n = parseInt(document.getElementById('playerCount').value);
+            const roles = document.getElementById('roleInput').value.trim().split(/\s+/).map(Number);
+            
+            if (roles.length !== n) {
+                alert(`角色數量 (${roles.length}) 與人數 (${n}) 不符！`);
+                return;
+            }
+
+            players = roles.map((r, i) => ({
+                id: i + 1,
+                role: r,
+                isEliminated: false
+            }));
+
+            renderBoard();
+            document.getElementById('gameArea').style.display = 'block';
+            document.getElementById('status-msg').innerText = "遊戲進行中...";
+            gameActive = true;
+        }
+
+        function renderBoard() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            players.forEach((p, index) => {
+                const card = document.createElement('div');
+                card.className = `player-card ${p.isEliminated ? 'eliminated' : ''}`;
+                
+                // 根據來源定義的角色設定圖片/圖示 [1]
+                let icon = "❓";
+                let roleName = "未知";
+                if (p.role === -1) { icon = "🐺"; roleName = "狼人"; }
+                else if (p.role === 0) { icon = "👨‍🌾"; roleName = "平民"; }
+                else if (p.role === 1) { icon = "🧙‍♂️"; roleName = "神職"; }
+
+                card.innerHTML = `
+                    <span class="player-num">#${p.id}</span>
+                    <span class="role-icon">${icon}</span>
+                    <span class="role-name">${roleName}</span>
+                `;
+                
+                card.onclick = () => toggleElimination(index);
+                board.appendChild(card);
+            });
+        }
+
+        function toggleElimination(index) {
+            if (!gameActive) return;
+            // 雖然互動介面可以切換，但我們記錄每次點擊，若要模擬來源中的 "Wrong" 邏輯，
+            // 正常情況下點擊已淘汰者應無效，但在這裡我們讓玩家可以手動標記。
+            players[index].isEliminated = !players[index].isEliminated;
+            renderBoard();
+        }
+
+        function calculateResult() {
+            gameActive = false;
+            const statusMsg = document.getElementById('status-msg');
+            
+            // 根據來源 [1] 的勝負邏輯：
+            // 只要有狼人 (-1) 存活，狼人獲勝 (Werewolves)
+            // 否則，好人獲勝 (Townsfolk)
+            const werewolfAlive = players.some(p => p.role === -1 && !p.isEliminated);
+            
+            if (werewolfAlive) {
+                statusMsg.innerHTML = '<span class="text-werewolf">Werewolves 勝利！</span>';
+            } else {
+                statusMsg.innerHTML = '<span class="text-townsfolk">Townsfolk 勝利！</span>';
+            }
+        }
+    </script>
+</body>
+</html>
